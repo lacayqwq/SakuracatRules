@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SakuracatRules</title>
+    <script>
+      (() => {
+        const storedMode = localStorage.getItem("appearanceMode");
+        const savedMode = ["light", "dark", "system"].includes(storedMode) ? storedMode : "system";
+        const systemIsDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const resolvedMode = savedMode === "system" ? (systemIsDark ? "dark" : "light") : savedMode;
+        document.documentElement.dataset.appearance = savedMode;
+        document.documentElement.dataset.theme = resolvedMode;
+      })();
+    </script>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <div class="brand-mark">
+            <img src="./sakuracat-icon.png" alt="SakuraCat" />
+          </div>
+          <div>
+            <h1>Sakuracat Rules</h1>
+            <p>决定哪些网站直连，哪些交给上游代理</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <label class="appearance-control" title="切换界面外观">
+            <span aria-hidden="true">◐</span>
+            <select id="appearanceMode" aria-label="外观模式">
+              <option value="light">浅色</option>
+              <option value="dark">深色</option>
+              <option value="system">跟随系统</option>
+            </select>
+          </label>
+          <div id="serviceBadge" class="status-pill neutral">
+            <span class="status-dot"></span>
+            <span>读取中</span>
+          </div>
+          <button id="refreshBtn" class="icon-button" title="刷新状态" aria-label="刷新状态">↻</button>
+        </div>
+      </header>
+
+      <div class="content-grid">
+        <section class="main-column">
+          <section id="applyStatus" class="apply-status checking" role="status">
+            <div class="apply-status-icon" aria-hidden="true">…</div>
+            <div class="apply-status-copy">
+              <strong id="applyStatusTitle">正在确认规则状态</strong>
+              <span id="applyStatusDetail">正在比对编辑配置与运行配置</span>
+            </div>
+            <button id="applyBtn" class="primary apply-button" disabled>应用更改</button>
+          </section>
+
+          <section class="card add-card">
+            <div class="section-heading">
+              <div>
+                <span class="eyebrow">新规则</span>
+                <h2>添加网站</h2>
+                <p>输入域名即可，子域名会自动包含在内。</p>
+              </div>
+            </div>
+
+            <form id="quickAddForm" class="quick-add-form">
+              <label class="domain-field">
+                <span>网站域名</span>
+                <div class="input-shell">
+                  <span class="input-icon" aria-hidden="true">◎</span>
+                  <input id="domainInput" type="text" inputmode="url" autocomplete="off" placeholder="例如 openai.com" />
+                </div>
+                <small id="domainHint">请勿输入 https:// 或网页路径</small>
+              </label>
+
+              <fieldset class="route-field">
+                <legend>连接方式</legend>
+                <div class="route-options">
+                  <label class="route-option proxy selected">
+                    <input type="radio" name="newPolicy" value="Proxy" checked />
+                    <span class="route-option-icon">↗</span>
+                    <span>
+                      <strong>通过代理</strong>
+                      <small>交给你正在使用的代理软件</small>
+                    </span>
+                  </label>
+                  <label class="route-option direct">
+                    <input type="radio" name="newPolicy" value="DIRECT" />
+                    <span class="route-option-icon">→</span>
+                    <span>
+                      <strong>直接连接</strong>
+                      <small>不经过代理</small>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <button id="quickAddBtn" class="primary add-button" type="submit">
+                <span>添加并立即生效</span>
+                <span aria-hidden="true">＋</span>
+              </button>
+            </form>
+          </section>
+
+          <section class="card rules-card">
+            <div class="section-heading rules-heading">
+              <div>
+                <span class="eyebrow">网站规则</span>
+                <h2>已添加的网站 <span id="domainRuleCount" class="count-badge">0</span></h2>
+                <p>切换连接方式后，点击上方“应用更改”即可生效。</p>
+              </div>
+              <div class="rules-tools">
+                <button id="connectivityTestBtn" class="secondary test-button" type="button">
+                  <span aria-hidden="true">◉</span>
+                  <span>测试代理网站</span>
+                  <span id="proxyRuleCount" class="button-count">0</span>
+                </button>
+                <label class="search-field" aria-label="筛选网站规则">
+                  <span aria-hidden="true">⌕</span>
+                  <input id="ruleSearch" type="search" placeholder="筛选域名" />
+                </label>
+              </div>
+            </div>
+
+            <section id="connectivityPanel" class="connectivity-panel" hidden aria-live="polite">
+              <div class="connectivity-heading">
+                <div>
+                  <span class="eyebrow">连通性测试</span>
+                  <strong id="connectivitySummary">准备测试</strong>
+                  <small id="connectivityDetail">所有请求都会通过当前规则服务</small>
+                </div>
+                <button id="closeConnectivityBtn" class="icon-button compact-close" type="button" aria-label="关闭测试结果">×</button>
+              </div>
+              <div id="connectivityResults" class="connectivity-results"></div>
+            </section>
+
+            <div id="domainRules" class="domain-rules" aria-live="polite"></div>
+            <div id="emptyRules" class="empty-state" hidden>
+              <div aria-hidden="true">◎</div>
+              <strong>还没有网站规则</strong>
+              <span>在上方输入域名，创建第一条规则。</span>
+            </div>
+          </section>
+
+          <details class="card advanced-card">
+            <summary>
+              <span>
+                <span class="eyebrow">高级设置</span>
+                <strong>基础网络与兜底规则</strong>
+                <small>用于本地网络、IP 段和默认行为，通常无需修改</small>
+              </span>
+              <span class="summary-meta"><span id="advancedRuleCount">0</span> 条 <span aria-hidden="true">⌄</span></span>
+            </summary>
+            <div class="advanced-content">
+              <div class="advanced-notice">这里显示 Mihomo 原始规则。修改错误可能导致部分网站无法访问。</div>
+              <div id="advancedRules" class="advanced-rules"></div>
+              <button id="addRawBtn" class="text-button" type="button">＋ 添加原始规则</button>
+            </div>
+          </details>
+        </section>
+
+        <aside class="side-column">
+          <details class="card port-settings-card">
+            <summary>
+              <span>
+                <span class="eyebrow">连接设置</span>
+                <strong>端口设置</strong>
+                <small>告诉应用如何连接本机代理软件</small>
+              </span>
+              <span id="portSettingsSummary" class="summary-meta">读取中 <span aria-hidden="true">⌄</span></span>
+            </summary>
+            <div class="port-settings-content">
+              <div class="port-explanation">
+                <strong>网络会怎么走？</strong>
+                <span>Mac → 规则服务 → 直连或上游代理</span>
+              </div>
+              <label class="port-field">
+                <span>规则服务端口</span>
+                <input id="rulePortInput" type="number" inputmode="numeric" min="1024" max="65535" step="1" />
+                <small>系统网络先进入这里，由本应用判断该网站直连还是代理。</small>
+              </label>
+              <label class="port-field">
+                <span>上游代理端口</span>
+                <input id="upstreamPortInput" type="number" inputmode="numeric" min="1024" max="65535" step="1" />
+                <small>需要代理的网站会转交到这里，请填写代理软件的 HTTP 或混合端口。</small>
+              </label>
+              <p id="portSettingsHint" class="settings-note">两个端口都只监听在这台 Mac 上，不会自动开放到互联网。</p>
+              <button id="savePortSettingsBtn" class="primary full-width" type="button">保存并应用端口设置</button>
+            </div>
+          </details>
+
+          <section class="card default-route-card">
+            <div class="section-heading">
+              <div>
+                <span class="eyebrow">默认连接</span>
+                <h2>未匹配的网站</h2>
+                <p>没有命中网站规则时，选择默认怎么连接。</p>
+              </div>
+            </div>
+            <div class="default-route-options" role="group" aria-label="未匹配网站的默认连接方式">
+              <button id="defaultDirectBtn" class="default-route-option direct" type="button">
+                <span aria-hidden="true">→</span>
+                <span><strong>默认直连</strong><small>不经过上游代理</small></span>
+              </button>
+              <button id="defaultProxyBtn" class="default-route-option proxy" type="button">
+                <span aria-hidden="true">↗</span>
+                <span><strong>默认代理</strong><small>交给上游代理</small></span>
+              </button>
+            </div>
+            <p id="defaultRouteHint" class="default-route-hint">更改后点击顶部“应用更改”生效。</p>
+          </section>
+
+          <section class="card connection-card">
+            <div class="section-heading">
+              <div>
+                <span class="eyebrow">当前连接</span>
+                <h2 id="connectionTitle">正在读取</h2>
+                <p id="connectionDetail">检查系统代理设置</p>
+              </div>
+              <div id="connectionGlyph" class="connection-glyph" aria-hidden="true">…</div>
+            </div>
+
+            <div class="connection-path" aria-label="网络连接路径">
+              <div><span>这台 Mac</span><strong>系统流量</strong></div>
+              <span class="path-arrow">→</span>
+              <div><span>规则服务</span><strong id="rulePortPath">读取中</strong></div>
+              <span class="path-arrow">→</span>
+              <div><span>上游代理</span><strong id="upstreamPortPath">读取中</strong></div>
+            </div>
+
+            <button id="setProxyBtn" class="primary full-width">启用网站分流</button>
+            <div class="secondary-actions">
+              <button id="setUpstreamProxyBtn" class="secondary">暂停分流，继续使用代理</button>
+              <button id="disableProxyBtn" class="secondary">不使用代理</button>
+            </div>
+          </section>
+
+          <section class="card service-card">
+            <div class="metric-row">
+              <span>规则服务</span>
+              <strong id="serviceText">读取中</strong>
+            </div>
+            <div class="metric-row">
+              <span>当前规则</span>
+              <strong><span id="ruleCount">0</span> 条</strong>
+            </div>
+          </section>
+
+          <details class="card details-card">
+            <summary><strong>诊断与配置</strong><span aria-hidden="true">⌄</span></summary>
+            <div class="details-content">
+              <div class="details-actions">
+                <button id="validateBtn" class="secondary compact">校验配置</button>
+                <button id="saveBtn" class="secondary compact">仅保存</button>
+              </div>
+              <dl class="paths">
+                <dt>编辑配置</dt><dd id="configPath"></dd>
+                <dt>运行配置</dt><dd id="runtimePath"></dd>
+              </dl>
+              <details class="nested-details service-controls">
+                <summary>后台规则服务</summary>
+                <p>仅用于排查问题。停止服务时如果网站分流正在使用，应用会先切回上游代理，避免网络中断。</p>
+                <div class="details-actions service-actions">
+                  <button id="startBtn" class="secondary compact">仅启动后台服务</button>
+                  <button id="stopBtn" class="secondary compact danger-text">停止后台服务</button>
+                </div>
+              </details>
+              <details class="nested-details">
+                <summary>系统代理原始信息</summary>
+                <pre id="systemProxy" class="output">读取中</pre>
+              </details>
+              <details class="nested-details">
+                <summary>最近运行日志</summary>
+                <button id="refreshLogBtn" class="text-button compact">刷新日志</button>
+                <pre id="logTail" class="output log-output">读取中</pre>
+              </details>
+            </div>
+          </details>
+        </aside>
+      </div>
+    </main>
+
+    <div id="toast" class="toast" hidden role="status">
+      <span id="toastIcon" class="toast-icon" aria-hidden="true">✓</span>
+      <div><strong id="toastTitle"></strong><span id="toastDetail"></span></div>
+    </div>
+    <script src="./main.js"></script>
+  </body>
+</html>

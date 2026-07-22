@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SakuracatRules",
+  "version": "0.7.0",
+  "identifier": "local.proxy-rule-manager",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "SakuracatRules",
+        "width": 1120,
+        "height": 780,
+        "minWidth": 900,
+        "minHeight": 620
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "icon": ["icons/icon.icns", "icons/icon.png"],
+    "category": "Utility",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    }
+  }
+}
