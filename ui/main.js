@@ -56,6 +56,10 @@ function requireInvoke() {
   if (!invoke) throw new Error("Tauri API 未注入，请通过应用窗口打开。");
 }
 
+function waitForPaint() {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
+
 function showToast(title, detail = "", isError = false) {
   els.toastTitle.textContent = title;
   els.toastDetail.textContent = detail;
@@ -138,7 +142,9 @@ function updateApplyStatus(message) {
     els.applyStatus.classList.add("checking");
     els.applyStatus.querySelector(".apply-status-icon").textContent = "…";
     els.applyStatusTitle.textContent = message || "正在处理";
-    els.applyStatusDetail.textContent = "请稍候，正在校验并同步运行配置";
+    els.applyStatusDetail.textContent = message === "正在测试代理网站"
+      ? "测试正在后台进行，窗口仍可正常滚动和响应"
+      : "操作正在后台进行，完成后会自动刷新状态";
     els.applyBtn.disabled = true;
     return;
   }
@@ -383,6 +389,7 @@ async function runAction(command, title) {
   setBusy(true);
   updateApplyStatus("正在更新服务状态");
   try {
+    await waitForPaint();
     const output = await invoke(command);
     await fetchAndHydrate();
     if (draftRows) {
@@ -403,6 +410,7 @@ async function applyRules(successTitle = "规则已应用") {
   setBusy(true);
   updateApplyStatus("正在校验并应用规则");
   try {
+    await waitForPaint();
     const result = await invoke("apply_rules", { rules: collectRuleStrings() });
     await fetchAndHydrate();
     showToast(successTitle, `${result.rule_count} 条规则已同步，运行配置已确认一致`);
@@ -421,6 +429,7 @@ async function saveOnly() {
   setBusy(true);
   updateApplyStatus("正在保存规则");
   try {
+    await waitForPaint();
     const output = await invoke("save_rules", { rules: collectRuleStrings() });
     await fetchAndHydrate();
     showToast("规则已保存，但尚未应用", String(output));
@@ -570,6 +579,7 @@ async function savePortSettings() {
   setBusy(true);
   updateApplyStatus("正在应用新的端口设置");
   try {
+    await waitForPaint();
     await invoke("save_port_settings", { rulePort, upstreamPort });
     await fetchAndHydrate();
     showToast("端口设置已生效", "规则服务已按新端口重启，当前系统代理也已同步检查。");
@@ -592,8 +602,11 @@ async function testConnectivity() {
   }
 
   setConnectivityTesting(true);
+  setBusy(true);
+  updateApplyStatus("正在测试代理网站");
   showConnectivityMessage(`正在测试 ${domains.length} 个代理网站`, `所有请求都会通过规则服务端口 ${state.portSettings.rule_port}`);
   try {
+    await waitForPaint();
     const results = await invoke("test_proxy_domains", { domains });
     renderConnectivityResults(results);
   } catch (error) {
@@ -601,6 +614,7 @@ async function testConnectivity() {
     showToast("连通性测试失败", String(error), true);
   } finally {
     setConnectivityTesting(false);
+    setBusy(false);
   }
 }
 

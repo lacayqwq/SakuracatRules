@@ -103,6 +103,16 @@ struct ConnectivityResult {
     error: Option<String>,
 }
 
+async fn run_blocking<T, F>(task: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|err| format!("后台任务意外终止：{err}"))?
+}
+
 fn home_dir() -> Result<PathBuf, String> {
     std::env::var("HOME")
         .map(PathBuf::from)
@@ -498,7 +508,7 @@ fn test_proxy_domain(domain: String, rule_port: u16) -> ConnectivityResult {
             "3",
             "--head",
             "--user-agent",
-            "SakuracatRules/0.7",
+            "SakuracatRules/0.7.1",
         ])
         .arg(format!("https://{domain}/"))
         .output();
@@ -747,7 +757,11 @@ fn read_log_tail() -> String {
 }
 
 #[tauri::command]
-fn get_state() -> Result<AppState, String> {
+async fn get_state() -> Result<AppState, String> {
+    run_blocking(get_state_blocking).await
+}
+
+fn get_state_blocking() -> Result<AppState, String> {
     let config_path = ensure_edit_config()?;
     let config =
         fs::read_to_string(&config_path).map_err(|err| format!("读取配置文件失败：{err}"))?;
@@ -787,7 +801,11 @@ fn get_state() -> Result<AppState, String> {
 }
 
 #[tauri::command]
-fn save_rules(rules: Vec<String>) -> Result<String, String> {
+async fn save_rules(rules: Vec<String>) -> Result<String, String> {
+    run_blocking(move || save_rules_blocking(rules)).await
+}
+
+fn save_rules_blocking(rules: Vec<String>) -> Result<String, String> {
     let (rules, updated) = prepare_config(rules)?;
     let config_path = ensure_edit_config()?;
     fs::write(&config_path, updated).map_err(|err| format!("写入配置文件失败：{err}"))?;
@@ -799,17 +817,29 @@ fn save_rules(rules: Vec<String>) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn validate_config() -> Result<String, String> {
+async fn validate_config() -> Result<String, String> {
+    run_blocking(validate_config_blocking).await
+}
+
+fn validate_config_blocking() -> Result<String, String> {
     validate_config_path(&ensure_edit_config()?)
 }
 
 #[tauri::command]
-fn apply_config() -> Result<String, String> {
+async fn apply_config() -> Result<String, String> {
+    run_blocking(apply_config_blocking).await
+}
+
+fn apply_config_blocking() -> Result<String, String> {
     install_rule_service()
 }
 
 #[tauri::command]
-fn apply_rules(rules: Vec<String>) -> Result<ApplyResult, String> {
+async fn apply_rules(rules: Vec<String>) -> Result<ApplyResult, String> {
+    run_blocking(move || apply_rules_blocking(rules)).await
+}
+
+fn apply_rules_blocking(rules: Vec<String>) -> Result<ApplyResult, String> {
     let (rules, updated) = prepare_config(rules)?;
     let config_path = ensure_edit_config()?;
     fs::write(&config_path, updated).map_err(|err| format!("写入配置文件失败：{err}"))?;
@@ -842,7 +872,14 @@ fn apply_rules(rules: Vec<String>) -> Result<ApplyResult, String> {
 }
 
 #[tauri::command]
-fn save_port_settings(rule_port: u16, upstream_port: u16) -> Result<SavePortResult, String> {
+async fn save_port_settings(rule_port: u16, upstream_port: u16) -> Result<SavePortResult, String> {
+    run_blocking(move || save_port_settings_blocking(rule_port, upstream_port)).await
+}
+
+fn save_port_settings_blocking(
+    rule_port: u16,
+    upstream_port: u16,
+) -> Result<SavePortResult, String> {
     let settings = validate_port_settings(PortSettings {
         rule_port,
         upstream_port,
@@ -905,7 +942,11 @@ fn save_port_settings(rule_port: u16, upstream_port: u16) -> Result<SavePortResu
 }
 
 #[tauri::command]
-fn test_proxy_domains(domains: Vec<String>) -> Result<Vec<ConnectivityResult>, String> {
+async fn test_proxy_domains(domains: Vec<String>) -> Result<Vec<ConnectivityResult>, String> {
+    run_blocking(move || test_proxy_domains_blocking(domains)).await
+}
+
+fn test_proxy_domains_blocking(domains: Vec<String>) -> Result<Vec<ConnectivityResult>, String> {
     let rule_port = load_port_settings().rule_port;
     if !service_status().running {
         return Err(format!(
@@ -957,7 +998,11 @@ fn test_proxy_domains(domains: Vec<String>) -> Result<Vec<ConnectivityResult>, S
 }
 
 #[tauri::command]
-fn start_service() -> Result<String, String> {
+async fn start_service() -> Result<String, String> {
+    run_blocking(start_service_blocking).await
+}
+
+fn start_service_blocking() -> Result<String, String> {
     let service_output = install_rule_service()?;
     Ok(format!(
         "后台规则服务已启动。Mac 当前的连接方式没有改变；如需使用网站规则，请点击“启用网站分流”。\n\n{service_output}"
@@ -976,7 +1021,11 @@ fn protect_connection_after_service_stop(settings: PortSettings) -> Result<Strin
 }
 
 #[tauri::command]
-fn stop_service() -> Result<String, String> {
+async fn stop_service() -> Result<String, String> {
+    run_blocking(stop_service_blocking).await
+}
+
+fn stop_service_blocking() -> Result<String, String> {
     let settings = load_port_settings();
     let uid = user_id()?;
     let plist = launch_agent_path()?;
@@ -1008,7 +1057,11 @@ fn stop_service() -> Result<String, String> {
 }
 
 #[tauri::command]
-fn set_system_proxy() -> Result<String, String> {
+async fn set_system_proxy() -> Result<String, String> {
+    run_blocking(set_system_proxy_blocking).await
+}
+
+fn set_system_proxy_blocking() -> Result<String, String> {
     let settings = load_port_settings();
     let service_output = install_rule_service()?;
     let proxy_output = run_proxy_script(settings.rule_port, "规则服务")?;
@@ -1018,12 +1071,20 @@ fn set_system_proxy() -> Result<String, String> {
 }
 
 #[tauri::command]
-fn set_upstream_proxy() -> Result<String, String> {
+async fn set_upstream_proxy() -> Result<String, String> {
+    run_blocking(set_upstream_proxy_blocking).await
+}
+
+fn set_upstream_proxy_blocking() -> Result<String, String> {
     run_proxy_script(load_port_settings().upstream_port, "上游代理")
 }
 
 #[tauri::command]
-fn disable_system_proxy() -> Result<String, String> {
+async fn disable_system_proxy() -> Result<String, String> {
+    run_blocking(disable_system_proxy_blocking).await
+}
+
+fn disable_system_proxy_blocking() -> Result<String, String> {
     disable_system_proxy_settings()
 }
 

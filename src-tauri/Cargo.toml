@@ -1,6 +1,6 @@
 [package]
 name = "proxy-rule-manager"
-version = "0.7.0"
+version = "0.7.1"
 description = "A small Tauri GUI for managing the local Mihomo proxy rules."
 edition = "2021"
 

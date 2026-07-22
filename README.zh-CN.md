@@ -22,7 +22,7 @@ SakuracatRules 不包含 SakuraCat 或 Mihomo，而是使用本机 SakuraCat 内
 
 ## 安装
 
-从 [Releases](https://github.com/lacayqwq/SakuracatRules/releases) 下载 `SakuracatRules-0.7.0-macos-arm64.zip`，解压后将应用移入“应用程序”文件夹。
+从 [Releases](https://github.com/lacayqwq/SakuracatRules/releases) 下载最新版 `SakuracatRules-*-macos-arm64.zip`，解压后将应用移入“应用程序”文件夹。
 
 发布包使用临时签名，尚未经过 Apple 公证。如果 macOS 阻止首次打开，请在**系统设置 → 隐私与安全性**中查看系统提供的允许方式，或选择从源码构建。
 

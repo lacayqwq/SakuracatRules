@@ -22,7 +22,7 @@ SakuracatRules does not bundle SakuraCat or Mihomo. It uses the core included wi
 
 ## Install
 
-Download `SakuracatRules-0.7.0-macos-arm64.zip` from [Releases](https://github.com/lacayqwq/SakuracatRules/releases), unzip it, and move the app to Applications.
+Download the latest `SakuracatRules-*-macos-arm64.zip` from [Releases](https://github.com/lacayqwq/SakuracatRules/releases), unzip it, and move the app to Applications.
 
 The release is ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, review the available option under **System Settings → Privacy & Security**, or build from source.
 
